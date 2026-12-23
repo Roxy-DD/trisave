@@ -50,6 +50,9 @@ jobs:
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
+        with:
+          # First push can enable GitHub Pages for this repository automatically.
+          enablement: true
 
       - name: Upload documentation artifact
         uses: actions/upload-pages-artifact@v3
