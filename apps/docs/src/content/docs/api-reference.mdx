@@ -1,0 +1,29 @@
+---
+title: 交互式 API 参考
+description: 从 OpenAPI 3.1 规范生成的本地 API 浏览与试调用界面，支持 HTTP 接口搜索、Schema 查看与发送请求。
+tableOfContents: false
+sidebar:
+  label: 交互式 API 参考
+---
+
+import { ScalarComponent } from '@scalar/astro'
+
+export const baseUrl = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : import.meta.env.BASE_URL + '/'
+
+<div className="scalar-page">
+
+本页由 **[Scalar API Reference](https://github.com/scalar/scalar)** 直接读取仓库中的 `docs/openapi.json` 生成。可搜索路由、查看请求参数与响应 Schema、切换代码示例并直接发送请求；接口口径、动作载荷与 MCP 工具的文字说明见 [HTTP 与 MCP 接口](../guides/api/)，也可<a href={`${baseUrl}openapi.json`} download="sancard-openapi.json">下载 OpenAPI 3.1 JSON</a>。
+
+<ScalarComponent
+  renderMode="client"
+  configuration={{
+    url: `${baseUrl}openapi.json`,
+    cdn: `${baseUrl}scalar/standalone.js`,
+    theme: 'default',
+    withDefaultFonts: false,
+    telemetry: false,
+    agent: { disabled: true },
+  }}
+/>
+
+</div>

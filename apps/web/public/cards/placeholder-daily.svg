@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="日常消费示例卡面">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f3f38"/>
+      <stop offset="0.55" stop-color="#0b6b5a"/>
+      <stop offset="1" stop-color="#123f4d"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.82" cy="0.18" r="0.72">
+      <stop offset="0" stop-color="#6ee7b7" stop-opacity="0.8"/>
+      <stop offset="1" stop-color="#0f766e" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse">
+      <path d="M44 0H0V44" fill="none" stroke="#d1fae5" stroke-opacity="0.09" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="640" height="360" rx="30" fill="url(#bg)"/>
+  <rect width="640" height="360" rx="30" fill="url(#glow)"/>
+  <rect width="640" height="360" rx="30" fill="url(#grid)"/>
+  <circle cx="545" cy="85" r="105" fill="none" stroke="#a7f3d0" stroke-opacity="0.22" stroke-width="24"/>
+  <circle cx="545" cy="85" r="48" fill="#a7f3d0" fill-opacity="0.16"/>
+  <path d="M0 285C125 235 195 315 320 272S515 205 640 246V360H0Z" fill="#022c22" fill-opacity="0.5"/>
+  <path d="M0 308C145 272 228 320 362 288S540 252 640 276" fill="none" stroke="#6ee7b7" stroke-opacity="0.55" stroke-width="3"/>
+  <g fill="#ecfdf5" text-anchor="start">
+    <text x="48" y="76" font-family="system-ui, sans-serif" font-size="15" letter-spacing="4" opacity="0.78">DEMO CARD</text>
+    <text x="48" y="118" font-family="system-ui, sans-serif" font-size="30" font-weight="650">日常消费 · 示例卡面</text>
+  </g>
+  <g fill="#ecfdf5" opacity="0.78" font-family="ui-monospace, monospace" font-size="17" letter-spacing="3">
+    <text x="48" y="318">0001  ••••  ••••  0123</text>
+    <text x="464" y="318">PLACEHOLDER</text>
+  </g>
+</svg>

@@ -1,0 +1,23 @@
+{
+  "name": "@trisave/docs",
+  "private": true,
+  "version": "2.1.0",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "validate": "node scripts/validate-docs.mjs",
+    "sync": "node scripts/sync-docs.mjs",
+    "dev": "node scripts/validate-docs.mjs && node scripts/sync-docs.mjs && astro dev",
+    "build": "node scripts/validate-docs.mjs && node scripts/sync-docs.mjs && astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.4",
+    "@scalar/api-reference": "^1.89.0",
+    "@scalar/astro": "^0.4.51",
+    "astro": "^7.5.3"
+  },
+  "devDependencies": {
+    "@scalar/openapi-parser": "^0.29.38"
+  }
+}

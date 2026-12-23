@@ -1,0 +1,111 @@
+---
+title: Trisave · 三卡储蓄
+description: 一个完全本地运行的三卡资金规划、余额记录、预测与储蓄分析工作台。
+template: splash
+hero:
+  tagline: 本地优先的三卡资金规划、余额记录、预测与储蓄分析。只记录与计算，不连接银行、不执行转账、不承诺收益。
+  actions:
+    - text: 开始使用
+      link: ./guides/guide/
+      icon: right-arrow
+      variant: primary
+    - text: 交互式 API 参考
+      link: ./api-reference/
+      icon: external
+      variant: secondary
+---
+
+import { Card, CardGrid, LinkButton, Aside } from '@astrojs/starlight/components'
+
+<p className="home-lede">
+这里不再是需要逐个翻开的 Markdown 文件：文档由 <strong>Astro Starlight</strong> 生成静态站点，
+带全文搜索、浅色/深色主题、侧边栏导航和可打印页面；HTTP 与 MCP 接口可从同一份 OpenAPI 规范生成
+<strong>Scalar</strong> 交互式 API 参考，支持搜索端点、查看 Schema 与在本机后端运行时直接试调用。
+</p>
+
+<figure className="doc-shot">
+  <img src="./assets/overview.png" alt="当前版本总览界面：储蓄表现、本期分配与模型观察" />
+  <figcaption>当前版本总览：储蓄表现与区间缩放、本期三卡分配、实时模型观察。截图来自代码生成的合成演示工作区。</figcaption>
+</figure>
+
+<CardGrid>
+  <Card title="使用与口径" icon="open-book">
+    从[使用指南](./guides/guide/)开始：三卡规则、每日余额联动筛选与分页、分配规划、长期储蓄、设置与备份。
+
+    [预测与模型可靠性](./guides/forecast-design/)说明样本、区间分位数、当前未结束周期和回测等级。
+  </Card>
+  <Card title="图表与实时观察" icon="puzzle">
+    [图表、轮播与缩放](./guides/charts/)覆盖 SVG 图层、通用滚轮/按钮/拖动缩放、周期切换不闪烁和模型观察轮播。
+
+    [模型、视图与 AI 建议](./guides/plugins/)说明模型版本、声明式视图和可单条管理的 AI 顾问建议。
+  </Card>
+  <Card title="接口与 AI 接入" icon="rocket">
+    [HTTP 与 MCP 接口](./guides/api/)列明所有端点、动作载荷、13 个 MCP 工具、3 个资源和 4 个提示词。
+
+    打开[交互式 API 参考](./api-reference/)直接试接口；设置页还会显示真实 MCP 客户端握手状态。
+  </Card>
+  <Card title="本地与开源发布" icon="laptop">
+    所有账本数据只写入本地 SQLite；已构建的静态文档可由工作台后端直接托管在 `/docs/`。
+
+    项目采用 AGPL-3.0-only；推送 `v*` 标签后，内置 Actions 可自动测试、打包并发布 `trisave-<版本>.zip`，也可部署 GitHub Pages。
+  </Card>
+</CardGrid>
+
+## 界面预览
+
+<div className="doc-gallery">
+  <figure>
+    <img src="./assets/planning-observer.png" alt="本期分配与模型观察等高卡片" />
+    <figcaption>本期分配与模型观察：模型可靠性、具体建议和轮播控制。</figcaption>
+  </figure>
+  <figure>
+    <img src="./assets/forecast-chart.png" alt="开销预测走势日视图、今日已记录点与预测区间" />
+    <figcaption>开销预测走势：历史实际、今日快照、预测中位数与四档区间。</figcaption>
+  </figure>
+  <figure>
+    <img src="./assets/settings-cards.png" alt="设置页：晨光卡、云杉卡、远山卡的中性占位卡面和示例资料" />
+    <figcaption>账户资料：原创中性占位卡面、虚构示例资料与可调磨砂强度。</figcaption>
+  </figure>
+  <figure>
+    <img src="./assets/history-zoom.png" alt="三卡余额走势放大后的按钮、范围提示与数据点计数" />
+    <figcaption>通用缩放：放大后用按钮复位，提示当前日期范围与已显示点数。</figcaption>
+  </figure>
+</div>
+
+## 立即运行
+
+前端工作台与文档站是独立构建单元，使用同一个 pnpm 工作区管理。
+
+```powershell
+pnpm install
+pnpm build              # 构建工作台 apps/web/dist
+pnpm docs:build         # 构建静态文档站 apps/docs/dist
+node server.js --mode=production
+```
+
+启动后打开 `http://127.0.0.1:8765` 使用工作台；打开 `http://127.0.0.1:8765/docs/` 查看本套文档。开发模式使用 `node server.js --mode=development --open`，会载入示例数据。
+
+只想编写文档时：
+
+```powershell
+pnpm docs:dev           # Astro 开发服务器，默认 http://127.0.0.1:4321/docs/
+pnpm docs:build         # 产物位于 apps/docs/dist
+pnpm docs:preview       # 本地预览生产文档
+```
+
+<Aside type="tip" title="API 试调用">
+本地启动后端（默认 8765）并运行 `pnpm docs:dev` 时，文档开发服务器会把 `/api` 代理到后端；打开交互式 API 参考即可对真实的本机接口发起 GET 请求。若后端使用了其他端口，请通过 `PORT` 环境变量告知文档站。托管到 GitHub Pages 的静态站可以浏览接口说明与 Schema；实时试调用需要可访问的本机后端与同源代理。
+</Aside>
+
+## 单一内容来源
+
+- 可长期维护的 Markdown 仍保存在仓库根目录 `README.md` 与 `docs/*.md`；MCP 资源 `trisave://guide`、`trisave://plugins`、`trisave://api` 与发布包也读取这些文件。
+- `apps/docs/scripts/sync-docs.mjs` 在开发/构建前把 `docs/*.md`、`docs/openapi.json` 和 Scalar 离线运行包同步到 Starlight 站点；生成目录被 git 忽略，不需要手改两份文档。
+- 修改文档后重新运行 `pnpm docs:dev` 或 `pnpm docs:build`；更新记录见[更新记录](./guides/changelog/)。
+
+## 核心边界
+
+- 不连接银行，不发起真实转账，不提供投资建议或收益保证。
+- 预测来自本地统计模型；模型信号是实时规则计算结果，不是大模型固定文案；只有外部 AI 通过 MCP 发布的才是 AI 顾问建议。
+- 默认只写入本机账本；已连接的 MCP 客户端可读取工具返回的数据，分享 AI 数据包或报告前请检查隐私。
+- 当前恢复仅支持 `schemaVersion: 2` 的新版 JSON 备份；银行 PDF、通用 CSV 与支付账单解析尚未实现。

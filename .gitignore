@@ -1,0 +1,13 @@
+node_modules/
+apps/web/dist/
+apps/docs/dist/
+apps/docs/.astro/
+apps/docs/src/content/docs/guides/
+apps/docs/public/scalar/
+apps/docs/public/openapi.json
+apps/docs/public/assets/
+apps/docs/src/assets/
+*.tsbuildinfo
+data/
+release/
+.runtime/

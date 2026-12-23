@@ -1,0 +1,7 @@
+packages:
+  - "apps/web"
+  - "apps/docs"
+allowBuilds:
+  esbuild: true
+  "@tailwindcss/oxide": true
+  vue-demi: true

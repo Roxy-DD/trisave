@@ -1,0 +1,520 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Trisave API",
+    "version": "2.1.0",
+    "description": "本地三卡资金规划、余额记录、预测与分析的 HTTP 和 MCP 配套规范。HTTP 输入金额使用元（每日余额可到分，规划资金为整数元）；工作区、报告、趋势与 MCP 输出使用整数分 CNY-cent。连接状态来自真实 stdio MCP 客户端心跳，不包含内置 AI。"
+  },
+  "servers": [{ "url": "/" }],
+  "paths": {
+    "/api/workbench": {
+      "get": {
+        "summary": "读取当前工作区与实时报告",
+        "responses": {
+          "200": { "$ref": "#/components/responses/WorkspaceOK" },
+          "400": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/actions": {
+      "post": {
+        "summary": "执行工作区动作并返回更新后的状态与报告",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ActionRequest" } } }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/WorkspaceOK" },
+          "400": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/preview": {
+      "post": {
+        "summary": "预览三卡分配（不写入）",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PreviewRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "该日期所在周期的分配预览；income、plan 与 forecast 金额使用分",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AllocationPreview" } } }
+          },
+          "400": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/import/preview": {
+      "post": {
+        "summary": "校验新版 JSON 备份但不写入",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/State" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "备份通过校验后的数量（cycles、observations、widgets）",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ImportPreview" } } }
+          },
+          "400": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/forecast/trend": {
+      "get": {
+        "summary": "读取开销预测走势",
+        "parameters": [
+          { "name": "scale", "in": "query", "schema": { "type": "string", "default": "day", "enum": ["day", "week", "month", "year", "overview"] } },
+          { "name": "range", "in": "query", "schema": { "type": "string", "default": "1m", "enum": ["1w", "1m", "3m", "6m", "1y", "3y", "5y", "10y", "all"] } }
+        ],
+        "responses": {
+          "200": {
+            "description": "按尺度汇总的历史、当前期间观察与预测范围，金额使用分",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Trend" } } }
+          },
+          "400": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/integrations": {
+      "get": {
+        "summary": "读取本地 MCP 启动配置、工具清单和实时连接状态",
+        "responses": {
+          "200": {
+            "description": "客户端配置、工具名与真实 stdio 会话状态",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Integration" } } }
+          },
+          "400": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/exports": {
+      "get": {
+        "summary": "导出备份、CSV、AI 分析包或可打印报告",
+        "parameters": [
+          { "name": "kind", "in": "query", "required": true, "schema": { "type": "string", "enum": ["backup", "observations", "cycles", "scores", "ai", "report"] } }
+        ],
+        "responses": {
+          "200": {
+            "description": "backup/ai 为 JSON，observations/cycles/scores 为带 BOM 的 CSV，report 为 HTML",
+            "content": {
+              "application/json": { "schema": { "oneOf": [{ "$ref": "#/components/schemas/State" }, { "$ref": "#/components/schemas/AIPackage" }] } },
+              "text/csv": { "schema": { "type": "string" } },
+              "text/html": { "schema": { "type": "string" } }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/openapi": {
+      "get": {
+        "summary": "读取 OpenAPI 3.1 文档",
+        "responses": {
+          "200": { "description": "本规范 JSON", "content": { "application/json": { "schema": { "type": "object" } } } }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "WorkspaceOK": {
+        "description": "当前模式、场景、工作区状态与实时报告",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WorkspaceEnvelope" } } }
+      },
+      "Error": {
+        "description": "请求或操作无效；JSON 错误响应",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": { "error": { "type": "string" } }
+      },
+      "WorkspaceEnvelope": {
+        "type": "object",
+        "required": ["mode", "scenario", "state", "report"],
+        "properties": {
+          "mode": { "type": "string", "enum": ["development", "production"] },
+          "scenario": { "type": "string", "enum": ["workspace", "stress"] },
+          "state": { "$ref": "#/components/schemas/State" },
+          "report": { "$ref": "#/components/schemas/Report" }
+        }
+      },
+      "AccountProfile": {
+        "type": "object",
+        "required": ["name", "bank", "last4", "image"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 24 },
+          "bank": { "type": "string", "maxLength": 40 },
+          "last4": { "type": "string", "pattern": "^$|^[0-9]{4}$" },
+          "image": { "type": ["string", "null"], "description": "预置 /cards/ 路径、data:image/webp|png|jpeg;base64 或 null" },
+          "useDefaultArt": { "type": "boolean" },
+          "themeColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+        }
+      },
+      "Settings": {
+        "type": "object",
+        "required": ["cycleDay", "theme", "cardTypes", "accountProfiles"],
+        "properties": {
+          "cycleDay": { "type": "integer", "minimum": 1, "maximum": 31, "default": 1 },
+          "theme": { "type": "string", "enum": ["light", "dark", "system"], "default": "system" },
+          "cardTypes": {
+            "type": "object",
+            "required": ["c1", "c2", "c3"],
+            "properties": {
+              "c1": { "type": "string", "enum": ["I", "II"], "default": "II" },
+              "c2": { "type": "string", "enum": ["I", "II"], "default": "I" },
+              "c3": { "type": "string", "enum": ["I", "II"], "default": "I" }
+            }
+          },
+          "cardFrost": { "type": "integer", "minimum": 0, "maximum": 32, "default": 16, "description": "卡面上层磨砂强度（px）；0 为关闭模糊" },
+          "accountProfiles": {
+            "type": "object",
+            "required": ["c1", "c2", "c3"],
+            "properties": {
+              "c1": { "$ref": "#/components/schemas/AccountProfile" },
+              "c2": { "$ref": "#/components/schemas/AccountProfile" },
+              "c3": { "$ref": "#/components/schemas/AccountProfile" }
+            }
+          }
+        }
+      },
+      "BalanceSet": {
+        "type": "object",
+        "required": ["c1", "c2", "c3"],
+        "properties": {
+          "c1": { "type": "integer", "minimum": 0 },
+          "c2": { "type": "integer", "minimum": 0 },
+          "c3": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "Observation": {
+        "type": "object",
+        "required": ["date", "balances"],
+        "properties": {
+          "date": { "type": "string", "format": "date" },
+          "balances": { "$ref": "#/components/schemas/BalanceSet" }
+        }
+      },
+      "ReportObservation": {
+        "type": "object",
+        "required": ["date", "c1", "c2", "c3", "total", "netChange", "previousDate"],
+        "properties": {
+          "date": { "type": "string", "format": "date" },
+          "c1": { "type": "integer" },
+          "c2": { "type": "integer" },
+          "c3": { "type": "integer" },
+          "total": { "type": "integer" },
+          "netChange": { "type": ["integer", "null"] },
+          "previousDate": { "type": ["string", "null"], "format": "date" }
+        }
+      },
+      "Plan": {
+        "type": "object",
+        "required": ["c1", "c2", "c3"],
+        "properties": {
+          "c1": { "type": "integer", "minimum": 1 },
+          "c2": { "type": "integer", "minimum": 0 },
+          "c3": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "Forecast": {
+        "type": "object",
+        "required": ["center", "low80", "high80", "low95", "high95", "samples"],
+        "properties": {
+          "center": { "type": "integer" },
+          "low80": { "type": "integer" },
+          "high80": { "type": "integer" },
+          "low95": { "type": "integer" },
+          "high95": { "type": "integer" },
+          "samples": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "Score": {
+        "type": "object",
+        "required": ["start", "actual", "center", "error", "hit80", "hit95"],
+        "properties": {
+          "start": { "type": "string", "format": "date" },
+          "actual": { "type": "integer" },
+          "center": { "type": "integer" },
+          "error": { "type": "integer", "minimum": 0 },
+          "hit80": { "type": "boolean" },
+          "hit95": { "type": "boolean" }
+        }
+      },
+      "ActualOutcome": {
+        "type": "object",
+        "required": ["net"],
+        "properties": {
+          "net": { "type": "integer" },
+          "in": { "type": "integer" },
+          "out": { "type": "integer" }
+        }
+      },
+      "Cycle": {
+        "type": "object",
+        "required": ["start", "end", "income", "plan", "forecast", "engine", "engineVersion"],
+        "properties": {
+          "start": { "type": "string", "format": "date" },
+          "end": { "type": "string", "format": "date" },
+          "income": { "type": "integer", "minimum": 1 },
+          "plan": { "$ref": "#/components/schemas/Plan" },
+          "forecast": { "$ref": "#/components/schemas/Forecast" },
+          "evidence": { "type": "object" },
+          "engine": { "type": "string" },
+          "engineVersion": { "type": "string" },
+          "createdOn": { "type": "string", "format": "date" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "actual": { "oneOf": [{ "$ref": "#/components/schemas/ActualOutcome" }, { "type": "null" }] },
+          "score": { "oneOf": [{ "$ref": "#/components/schemas/Score" }, { "type": "null" }] }
+        }
+      },
+      "Widget": {
+        "type": "object",
+        "required": ["id", "title", "type", "source", "fields"],
+        "properties": {
+          "id": { "type": "string", "maxLength": 60 },
+          "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "type": { "type": "string", "enum": ["table", "line", "bar", "metric"] },
+          "source": { "type": "string", "enum": ["observations", "cycles", "scores"] },
+          "fields": { "type": "array", "minItems": 1, "maxItems": 6, "items": { "type": "string" } }
+        }
+      },
+      "AdviceNote": {
+        "type": "object",
+        "required": ["id", "title", "text", "category", "source", "createdAt"],
+        "properties": {
+          "id": { "type": "string", "maxLength": 80 },
+          "title": { "type": "string", "maxLength": 60, "description": "实时发布上限40字符；恢复备份允许至60" },
+          "text": { "type": "string", "maxLength": 600, "description": "实时发布上限160字符；恢复备份允许至600" },
+          "category": { "type": "string", "enum": ["消费", "预算", "储蓄", "风险", "综合"] },
+          "source": { "type": "string", "maxLength": 40, "description": "实时发布上限30字符；恢复备份允许至40" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "State": {
+        "type": "object",
+        "required": ["schemaVersion", "revision", "settings", "engine", "engineMode", "cycles", "observations", "widgets"],
+        "properties": {
+          "schemaVersion": { "type": "integer", "const": 2 },
+          "revision": { "type": "integer", "minimum": 0 },
+          "settings": { "$ref": "#/components/schemas/Settings" },
+          "engine": { "type": "string", "default": "adaptive-1" },
+          "engineMode": { "type": "string", "enum": ["auto", "manual"], "default": "auto" },
+          "cycles": { "type": "array", "items": { "$ref": "#/components/schemas/Cycle" } },
+          "observations": { "type": "array", "items": { "$ref": "#/components/schemas/Observation" } },
+          "widgets": { "type": "array", "items": { "$ref": "#/components/schemas/Widget" } },
+          "advice": { "type": "array", "maxItems": 4, "items": { "$ref": "#/components/schemas/AdviceNote" }, "default": [] }
+        }
+      },
+      "Signal": {
+        "type": "object",
+        "required": ["kind", "title", "text", "action", "confidence"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["warn", "info", "positive"] },
+          "title": { "type": "string" },
+          "text": { "type": "string" },
+          "action": { "type": "string" },
+          "confidence": { "type": "string", "enum": ["high", "medium", "low"] }
+        }
+      },
+      "ModelReliability": {
+        "type": "object",
+        "required": ["level", "label", "facts", "summary", "samples", "coverage80", "coverage95", "mae"],
+        "properties": {
+          "level": { "type": "string", "enum": ["unknown", "low", "fair", "good"] },
+          "label": { "type": "string", "enum": ["尚待验证", "参考性有限", "参考性中等", "参考性较好"] },
+          "facts": { "type": "string" },
+          "summary": { "type": "string" },
+          "samples": { "type": "integer", "minimum": 0 },
+          "coverage80": { "type": ["number", "null"] },
+          "coverage95": { "type": ["number", "null"] },
+          "mae": { "type": ["integer", "null"] }
+        }
+      },
+      "Report": {
+        "type": "object",
+        "description": "实时计算的分析报告；金额为分，覆盖率/百分比为0–1小数。完整字段随功能扩展，至少包含以下属性。",
+        "additionalProperties": true,
+        "properties": {
+          "currentBounds": { "type": "object", "properties": { "start": { "type": "string", "format": "date" }, "end": { "type": "string", "format": "date" } } },
+          "nextBounds": { "type": "object" },
+          "current": { "oneOf": [{ "$ref": "#/components/schemas/Cycle" }, { "type": "null" }] },
+          "last": { "oneOf": [{ "$ref": "#/components/schemas/ReportObservation" }, { "type": "null" }] },
+          "previous": { "oneOf": [{ "$ref": "#/components/schemas/ReportObservation" }, { "type": "null" }] },
+          "cycles": { "type": "array", "items": { "$ref": "#/components/schemas/Cycle" } },
+          "observations": { "type": "array", "items": { "$ref": "#/components/schemas/ReportObservation" } },
+          "scores": { "type": "array", "items": { "$ref": "#/components/schemas/Score" } },
+          "movements": { "type": "array", "items": { "type": "object" } },
+          "signals": { "type": "array", "items": { "$ref": "#/components/schemas/Signal" } },
+          "advice": { "type": "array", "items": { "$ref": "#/components/schemas/AdviceNote" } },
+          "coverage80": { "type": ["number", "null"] },
+          "coverage95": { "type": ["number", "null"] },
+          "mae": { "type": ["integer", "null"] },
+          "modelReliability": { "$ref": "#/components/schemas/ModelReliability" },
+          "engines": { "type": "array", "items": { "type": "object" } },
+          "comparison": { "type": "array", "items": { "type": "object" } },
+          "savingsPerformance": { "type": "object" },
+          "forecastBrief": { "type": "object" },
+          "cardTypes": { "type": "object" },
+          "accountProfiles": { "type": "object" }
+        }
+      },
+      "ActionRequest": {
+        "type": "object",
+        "required": ["type", "payload"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["record", "deleteRecord", "plan", "settings", "engine", "widget", "removeWidget", "advice", "removeAdvice", "clearAdvice", "restore"],
+            "description": "不支持 demo/clearDemo 等旧演示动作"
+          },
+          "payload": {
+            "type": "object",
+            "description": "record: date、c1/c2/c3（元）与可选 replace；plan: date、整数 income（元）；settings: cycleDay/theme/cardFrost/cardTypes/accountProfiles；engine: id；widget: title/type/source/fields/id；restore: 完整 schemaVersion 2 备份。其余见 API 文档与服务端校验。"
+          }
+        }
+      },
+      "PreviewRequest": {
+        "type": "object",
+        "required": ["date", "income"],
+        "additionalProperties": false,
+        "properties": {
+          "date": { "type": "string", "format": "date", "description": "目标周期内任一日期" },
+          "income": { "type": "integer", "minimum": 1, "description": "整数元" }
+        }
+      },
+      "AllocationPreview": {
+        "type": "object",
+        "required": ["start", "end", "income", "engine", "plan", "forecast"],
+        "properties": {
+          "start": { "type": "string", "format": "date" },
+          "end": { "type": "string", "format": "date" },
+          "income": { "type": "integer", "description": "分" },
+          "engine": { "type": "string" },
+          "plan": { "$ref": "#/components/schemas/Plan" },
+          "forecast": { "$ref": "#/components/schemas/Forecast" },
+          "evidence": { "type": "object" }
+        }
+      },
+      "ImportPreview": {
+        "type": "object",
+        "required": ["cycles", "observations", "widgets"],
+        "properties": {
+          "cycles": { "type": "integer", "minimum": 0 },
+          "observations": { "type": "integer", "minimum": 0 },
+          "widgets": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "TrendBand": {
+        "type": "array",
+        "prefixItems": [{ "type": "integer" }, { "type": "integer" }],
+        "minItems": 2,
+        "maxItems": 2
+      },
+      "TrendPoint": {
+        "type": "object",
+        "required": ["date", "end", "actual", "observed", "todayObserved", "currentObserved", "observedDays", "days", "current", "forecast"],
+        "properties": {
+          "date": { "type": "string", "format": "date" },
+          "end": { "type": "string", "format": "date" },
+          "actual": { "type": ["integer", "null"], "description": "仅已完成历史周期；当前周期为null" },
+          "observed": { "type": "integer" },
+          "todayObserved": { "type": ["integer", "null"] },
+          "currentObserved": { "type": ["integer", "null"] },
+          "observedDays": { "type": "integer", "minimum": 0 },
+          "days": { "type": "integer", "minimum": 1 },
+          "current": { "type": "boolean" },
+          "forecast": {
+            "type": ["object", "null"],
+            "required": ["center", "band25", "band50", "band75", "band95"],
+            "properties": {
+              "center": { "type": "integer" },
+              "band25": { "$ref": "#/components/schemas/TrendBand" },
+              "band50": { "$ref": "#/components/schemas/TrendBand" },
+              "band75": { "$ref": "#/components/schemas/TrendBand" },
+              "band95": { "$ref": "#/components/schemas/TrendBand" }
+            }
+          }
+        }
+      },
+      "Trend": {
+        "type": "object",
+        "required": ["scale", "points", "samples", "asOf"],
+        "properties": {
+          "scale": { "type": "string", "enum": ["day", "week", "month", "quarter", "year"] },
+          "points": { "type": "array", "items": { "$ref": "#/components/schemas/TrendPoint" } },
+          "samples": { "type": "integer", "minimum": 0, "description": "参与计算的最近日样本数（最多180）" },
+          "asOf": { "type": "string", "format": "date" }
+        }
+      },
+      "IntegrationSession": {
+        "type": "object",
+        "required": ["pid", "clientName", "clientVersion", "protocolVersion", "transport", "connectedAt", "lastSeenAt", "lastMethod"],
+        "properties": {
+          "pid": { "type": "integer", "minimum": 1 },
+          "clientName": { "type": "string" },
+          "clientVersion": { "type": "string" },
+          "protocolVersion": { "type": "string" },
+          "transport": { "type": "string", "const": "stdio" },
+          "connectedAt": { "type": "string", "format": "date-time" },
+          "lastSeenAt": { "type": "string", "format": "date-time" },
+          "lastMethod": { "type": "string" }
+        }
+      },
+      "IntegrationStatus": {
+        "type": "object",
+        "required": ["connected", "activeSessions", "ttlMs", "checkedAt", "server", "sessions"],
+        "properties": {
+          "connected": { "type": "boolean", "description": "至少存在一个未过期的真实MCP stdio会话" },
+          "activeSessions": { "type": "integer", "minimum": 0 },
+          "ttlMs": { "type": "integer", "const": 15000 },
+          "checkedAt": { "type": "string", "format": "date-time" },
+          "server": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string", "const": "trisave" },
+              "version": { "type": "string", "const": "2.1.0" },
+              "transport": { "type": "string", "const": "stdio" }
+            }
+          },
+          "sessions": { "type": "array", "items": { "$ref": "#/components/schemas/IntegrationSession" } }
+        }
+      },
+      "Integration": {
+        "type": "object",
+        "required": ["command", "args", "tools", "status"],
+        "properties": {
+          "command": { "type": "string", "description": "本次运行服务的 Node 可执行文件绝对路径（process.execPath），不是写死的 node 命令" },
+          "args": { "type": "array", "items": { "type": "string" }, "description": "第一项为当前运行目录下 mcp-server.js 的实时绝对路径，随后是当前 --mode 与 --scenario" },
+          "tools": { "type": "array", "items": { "type": "string" } },
+          "status": { "$ref": "#/components/schemas/IntegrationStatus" }
+        }
+      },
+      "AIPackage": {
+        "type": "object",
+        "required": ["format", "version", "unit", "notice", "cycles", "observations", "signals", "modelReliability", "recentAdvice"],
+        "properties": {
+          "format": { "type": "string", "const": "trisave-analysis" },
+          "version": { "type": "integer", "const": 3 },
+          "unit": { "type": "string", "const": "CNY-cent" },
+          "notice": { "type": "string" },
+          "cycles": { "type": "array", "items": { "$ref": "#/components/schemas/Cycle" } },
+          "observations": { "type": "array", "items": { "$ref": "#/components/schemas/ReportObservation" } },
+          "engines": { "type": "array", "items": { "type": "object" } },
+          "scores": { "type": "array", "items": { "$ref": "#/components/schemas/Score" } },
+          "comparison": { "type": "array", "items": { "type": "object" } },
+          "savingsPerformance": { "type": "object" },
+          "forecastBrief": { "type": "object" },
+          "signals": { "type": "array", "items": { "$ref": "#/components/schemas/Signal" } },
+          "modelReliability": { "$ref": "#/components/schemas/ModelReliability" },
+          "recentAdvice": { "type": "array", "items": { "$ref": "#/components/schemas/AdviceNote" } }
+        }
+      }
+    }
+  }
+}

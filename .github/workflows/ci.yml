@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Test, build and package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run complete test suite
+        run: node --test tests/workbench.test.js tests/savings-series.test.mjs
+
+      - name: Build workbench
+        run: pnpm build
+
+      - name: Build documentation
+        run: pnpm docs:build
+
+      - name: Lint frontend
+        run: pnpm --filter @trisave/web lint
+
+      - name: Package release and verify structure
+        env:
+          TRISAVE_RELEASE_DIR: ${{ runner.temp }}/release-output
+        run: |
+          pnpm release
+          PACKAGE=$(find "$TRISAVE_RELEASE_DIR" -mindepth 1 -maxdepth 1 -type d -name 'trisave-*' -print -quit)
+          test -n "$PACKAGE"
+          test -f "$PACKAGE/server.js"
+          test -f "$PACKAGE/启动正式版.cmd"
+          test -f "$PACKAGE/LICENSE"
+          test -f "$PACKAGE/README.md"
+          test -f "$PACKAGE/apps/web/dist/index.html"
+          test -f "$PACKAGE/apps/docs/dist/index.html"
+          test -f "$PACKAGE/apps/docs/dist/openapi.json"
+          test -f "$PACKAGE/docs/api.md"
+          test ! -d "$PACKAGE/data"
+          test ! -f "$PACKAGE/js/workbench/demo.js"
+          echo "Packaged $(basename "$PACKAGE") successfully"

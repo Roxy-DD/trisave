@@ -1,0 +1,164 @@
+name: Release Trisave
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Test, build, package and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Read and validate version
+        id: version
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid package.json version: $VERSION"
+            exit 1
+          fi
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            if [[ "$GITHUB_REF_NAME" != v* ]]; then
+              echo "Release tags must start with v: $GITHUB_REF_NAME"
+              exit 1
+            fi
+            if [[ "${GITHUB_REF_NAME#v}" != "$VERSION" ]]; then
+              echo "Tag ${GITHUB_REF_NAME} does not match package.json version ${VERSION}"
+              exit 1
+            fi
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Trisave version: $VERSION"
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run complete test suite
+        run: node --test tests/workbench.test.js tests/savings-series.test.mjs
+
+      - name: Build workbench and documentation
+        run: |
+          pnpm build
+          pnpm docs:build
+
+      - name: Lint frontend
+        run: pnpm --filter @trisave/web lint
+
+      - name: Package standalone release
+        env:
+          TRISAVE_RELEASE_DIR: ${{ runner.temp }}/release-output
+        run: |
+          pnpm release
+          PACKAGE=$(find "$TRISAVE_RELEASE_DIR" -mindepth 1 -maxdepth 1 -type d -name 'trisave-*' -print -quit)
+          test -n "$PACKAGE"
+          mkdir -p "$RUNNER_TEMP/package" "$RUNNER_TEMP/dist"
+          mv "$PACKAGE" "$RUNNER_TEMP/package/trisave-${{ steps.version.outputs.version }}"
+          cd "$RUNNER_TEMP/package"
+          zip -qr "$RUNNER_TEMP/dist/trisave-${{ steps.version.outputs.version }}.zip" "trisave-${{ steps.version.outputs.version }}"
+          cd "$RUNNER_TEMP/dist"
+          sha256sum "trisave-${{ steps.version.outputs.version }}.zip" > SHA256SUMS
+          cat SHA256SUMS
+          ls -lh "trisave-${{ steps.version.outputs.version }}.zip"
+
+      - name: Smoke test extracted release archive
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/smoke"
+          unzip -q "$RUNNER_TEMP/dist/trisave-${VERSION}.zip" -d "$RUNNER_TEMP/smoke"
+          APP="$RUNNER_TEMP/smoke/trisave-${VERSION}"
+          test -f "$APP/LICENSE"
+          test -f "$APP/apps/web/dist/cards/placeholder-daily.svg"
+          test ! -d "$APP/data"
+          PORT=8799 node "$APP/server.js" > "$RUNNER_TEMP/smoke-server.log" 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          READY=0
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8799/api/workbench > "$RUNNER_TEMP/workbench.json"; then
+              READY=1
+              break
+            fi
+            sleep 0.25
+          done
+          if [[ "$READY" != 1 ]]; then
+            cat "$RUNNER_TEMP/smoke-server.log"
+            exit 1
+          fi
+          curl -fsS http://127.0.0.1:8799/docs/ > /dev/null
+          curl -fsS http://127.0.0.1:8799/docs/assets/overview.png > /dev/null
+          curl -fsS http://127.0.0.1:8799/docs/openapi.json > "$RUNNER_TEMP/openapi.json"
+          curl -fsS http://127.0.0.1:8799/api/integrations > "$RUNNER_TEMP/integrations.json"
+          APP="$APP" node - <<'NODE'
+          const fs = require('node:fs')
+          const assert = require('node:assert/strict')
+          const path = require('node:path')
+          const env = process.env
+          const workbench = JSON.parse(fs.readFileSync(path.join(env.RUNNER_TEMP, 'workbench.json'), 'utf8'))
+          assert.equal(workbench.mode, 'production')
+          assert.equal(workbench.scenario, 'workspace')
+          assert.equal(workbench.state.schemaVersion, 2)
+          assert.equal(workbench.state.observations.length, 0)
+          const openapi = JSON.parse(fs.readFileSync(path.join(env.RUNNER_TEMP, 'openapi.json'), 'utf8'))
+          assert.equal(openapi.openapi, '3.1.0')
+          assert.equal(openapi.info.title, 'Trisave API')
+          const integration = JSON.parse(fs.readFileSync(path.join(env.RUNNER_TEMP, 'integrations.json'), 'utf8'))
+          assert.equal(integration.command, process.execPath)
+          assert.equal(integration.args[0], path.join(env.APP, 'mcp-server.js'))
+          assert.ok(integration.args.includes('--mode=production'))
+          assert.ok(fs.existsSync(path.join(env.APP, 'mcp-server.js')))
+          NODE
+          echo "Extracted release smoke test passed"
+
+      - name: Upload release archive artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: trisave-v${{ steps.version.outputs.version }}
+          path: |
+            ${{ runner.temp }}/dist/trisave-${{ steps.version.outputs.version }}.zip
+            ${{ runner.temp }}/dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$RUNNER_TEMP/dist/trisave-${VERSION}.zip" "$RUNNER_TEMP/dist/SHA256SUMS" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "$RUNNER_TEMP/dist/trisave-${VERSION}.zip" "$RUNNER_TEMP/dist/SHA256SUMS" --repo "$GITHUB_REPOSITORY" --title "Trisave ${TAG}" --generate-notes --verify-tag
+          fi
